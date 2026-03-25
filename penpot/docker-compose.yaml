@@ -1,0 +1,68 @@
+services:
+  penpot-frontend:
+    image: penpotapp/frontend:latest
+    ports:
+      - "9001:8080"
+    depends_on:
+      - penpot-backend
+      - penpot-exporter
+    environment:
+      - PENPOT_FLAGS=disable-email-verification disable-secure-session-cookies enable-login-with-password
+
+  penpot-backend:
+    image: penpotapp/backend:latest
+    depends_on:
+      - penpot-postgres
+      - penpot-valkey
+    environment:
+      - PENPOT_FLAGS=disable-email-verification disable-secure-session-cookies enable-login-with-password
+      - PENPOT_DATABASE_URI=postgresql://penpot-postgres/penpot
+      - PENPOT_DATABASE_USERNAME=penpot
+      - PENPOT_DATABASE_PASSWORD=penpot
+      - PENPOT_REDIS_URI=redis://penpot-valkey/0
+      - PENPOT_ASSETS_STORAGE_BACKEND=assets-fs
+      - PENPOT_STORAGE_ASSETS_FS_DIRECTORY=/opt/data/assets
+      - PENPOT_TELEMETRY_ENABLED=false
+      - PENPOT_SECRET_KEY=${PENPOT_SECRET_KEY}
+    volumes:
+      - penpot_assets:/opt/data/assets
+
+  penpot-exporter:
+    image: penpotapp/exporter:latest
+    environment:
+      - PENPOT_PUBLIC_URI=http://penpot-frontend:8080
+
+  penpot-postgres:
+    image: postgres:15
+    environment:
+      - POSTGRES_INITDB_ARGS=--data-checksums
+      - POSTGRES_DB=penpot
+      - POSTGRES_USER=penpot
+      - POSTGRES_PASSWORD=penpot
+    volumes:
+      - penpot_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U penpot"]
+      interval: 5s
+      retries: 5
+
+  penpot-valkey:
+    image: valkey/valkey:8.1
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 5
+    volumes:
+      - penpot_valkey:/data
+
+  penpot-mailcatcher:
+    image: sj26/mailcatcher:latest
+    ports:
+      - "1080:1080"
+    expose:
+      - "1025"
+
+volumes:
+  penpot_postgres:
+  penpot_assets:
+  penpot_valkey:
